@@ -324,6 +324,53 @@ tbody tr:last-child td{border-bottom:none}
 .store-foot{display:flex;align-items:center;gap:8px;margin:6px;padding:8px 10px;border-radius:9px;font-size:11.5px;color:var(--muted);cursor:pointer;transition:background .25s}
 .store-foot:hover{background:var(--fill)}
 .store-foot span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* ---------- 顶栏 搜索 / 扫描 ---------- */
+.topsearch{display:flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0}
+.search-input{width:220px;max-width:38vw;padding:7px 12px;border-radius:9px;border:1px solid var(--border);
+  background:var(--fill);outline:none;font-size:14px;transition:border-color .2s,background .35s}
+.search-input:focus{border-color:var(--primary)}
+.search-input::-webkit-search-cancel-button{-webkit-appearance:none}
+.scan-btn{width:34px;height:34px;flex:none;border-radius:9px;display:flex;align-items:center;justify-content:center;
+  background:var(--fill);color:var(--text);transition:background .2s,transform .15s}
+.scan-btn:hover{background:var(--primary-soft);color:var(--primary)}
+.scan-btn:active{transform:scale(.94)}
+
+/* ---------- 类型标记 ---------- */
+.chip.tmark{display:inline-flex;align-items:center;gap:7px}
+.chip-dot{width:9px;height:9px;border-radius:50%;flex:none}
+.tm-tags{display:flex;flex-wrap:wrap;gap:5px}
+.tm-tag{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:7px;
+  background:var(--fill);font-size:12px;white-space:nowrap}
+
+/* ---------- 识别码（条码 / 二维码） ---------- */
+.code-wrap{display:flex;gap:18px;flex-wrap:wrap;align-items:stretch;margin-top:12px}
+.code-box{flex:1;min-width:230px;border:1px solid var(--border);border-radius:var(--radius);padding:14px;
+  background:#fff;display:flex;flex-direction:column;align-items:center;gap:10px}
+.code-cap{font-size:12.5px;color:#8e8e93}
+.code-scroll{width:100%;display:flex;justify-content:center;overflow-x:auto}
+.code-scroll img{max-width:100%;height:auto;display:block}
+.qr-box{width:150px;height:150px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.qr-box img,.qr-box canvas{display:block;max-width:100%}
+.uuid-line{margin-top:12px;font-size:12.5px;color:var(--muted);word-break:break-all;text-align:center}
+
+/* ---------- 扫描弹窗 ---------- */
+.scan-opts{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.scan-opt{display:flex;align-items:center;gap:13px;padding:14px 16px;border-radius:12px;
+  background:var(--fill);border:1px solid var(--border);transition:.2s;text-align:left;width:100%}
+.scan-opt:hover{border-color:var(--primary);background:var(--primary-soft)}
+.scan-opt .ic{width:24px;height:24px;color:var(--primary);flex:none}
+.scan-opt .txt{display:flex;flex-direction:column;gap:1px;min-width:0}
+.scan-opt .txt b{font-size:15px;font-weight:600}
+.scan-opt .txt small{font-size:12px;color:var(--muted)}
+.scan-file{display:none}
+.scan-view{position:relative;width:100%;aspect-ratio:4/3;background:#000;border-radius:12px;overflow:hidden;margin-top:14px}
+.scan-view video{width:100%;height:100%;object-fit:cover;display:block}
+.scan-frame{position:absolute;inset:16% 10%;border:2px solid rgba(255,255,255,.85);border-radius:12px}
+.scan-tip{text-align:center;font-size:13px;color:var(--muted);margin-top:12px}
+@media(max-width:820px){
+  .search-input{width:132px}
+  .scan-view{aspect-ratio:3/4}
+}
 .hide{display:none!important}`;
   (function injectStyle() {
     var s = document.createElement("style");
@@ -337,6 +384,13 @@ tbody tr:last-child td{border-bottom:none}
   ===================================================================== */
   var $ = function (s) { return document.querySelector(s); };
   function uid(p) { return (p || "id") + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function uuid4() {
+    try { if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID(); } catch (e) { }
+    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function (c) {
+      var r = (Math.random() * 16) | 0, v = c === "x" ? r : (r & 0x3 | 0x8);
+      return v.toString(16);
+    });
+  }
   function esc(s) {
     if (s == null) return "";
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -356,6 +410,15 @@ tbody tr:last-child td{border-bottom:none}
   function money(n) { return fmtNum(Math.round((Number(n) || 0) * 100) / 100); }
   function catById(id) { return state.categories.find(function (c) { return c.id === id; }); }
   function markById(id) { return state.marks.find(function (m) { return m.id === id; }); }
+  function typeMarkById(id) { return (state.typeMarks || []).find(function (m) { return m.id === id; }); }
+  /* 币种：预设（世界币种，不可删除）+ 自定义（state.currencies，可增删） */
+  function allCurrencies() {
+    var list = CURRENCIES.map(function (c) { return { name: c[0], code: c[1], preset: true }; });
+    (state.currencies || []).forEach(function (c) { list.push({ id: c.id, name: c.name, code: c.code, preset: false }); });
+    return list;
+  }
+  function curVal(c) { return c.code + "/" + c.name; }
+  function curLabel(v) { var p = String(v == null ? "" : v).split("/"); return p.length === 2 ? (p[1] + "（" + p[0] + "）") : String(v || ""); }
   function accById(id) { return state.accounts.find(function (a) { return a.id === id; }); }
   function accTypeById(id) { return state.accTypes.find(function (t) { return t.id === id; }); }
   function isValidHex(c) { return /^#[0-9a-fA-F]{6}$/.test(c); }
@@ -391,7 +454,7 @@ tbody tr:last-child td{border-bottom:none}
       var base = defaultData();
       var d = Object.assign({}, base, raw || {});
       d.settings = Object.assign({}, base.settings, raw.settings || {});
-      var keys = ["categories", "marks", "faceValues", "collectibles", "trash", "accounts", "accTypes", "records"];
+      var keys = ["categories", "marks", "typeMarks", "currencies", "faceValues", "collectibles", "trash", "accounts", "accTypes", "records"];
       var migrated = false;
       keys.forEach(function (k) { if (!Array.isArray(d[k])) { d[k] = base[k]; migrated = true; } });
       var from = raw.version || "1.0";
@@ -408,6 +471,14 @@ tbody tr:last-child td{border-bottom:none}
         d.version = APP_VERSION;
         migrated = true;
       }
+      // 保障：每件收藏品（含垃圾桶）都拥有唯一且终身不变的 UUID，并补齐类型标记字段（仅在缺失时生成）
+      var ensureCol = function (c) {
+        if (!c.uuid) { c.uuid = uuid4(); migrated = true; }
+        if (!Array.isArray(c.typeMarkIds)) { c.typeMarkIds = []; migrated = true; }
+        return c;
+      };
+      d.collectibles = d.collectibles.map(ensureCol);
+      d.trash = d.trash.map(ensureCol);
       if (["light", "dark"].indexOf(d.settings.theme) < 0) d.settings.theme = "light";
       return { data: d, migrated: migrated, failed: false };
     } catch (e) {
@@ -448,6 +519,8 @@ tbody tr:last-child td{border-bottom:none}
       setFace: { title: "设置 · 面值管理", fn: viewSetFace },
       setCat: { title: "设置 · 分类管理", fn: viewSetCat },
       setMark: { title: "设置 · 状态标记", fn: viewSetMark },
+      setTypeMarks: { title: "设置 · 类型标记", fn: viewSetTypeMarks },
+      setCurrency: { title: "设置 · 币种管理", fn: viewSetCurrency },
       setAccounts: { title: "设置 · 记账账户", fn: viewSetAccounts },
       setTypes: { title: "设置 · 收支类型", fn: viewSetTypes },
       setAppearance: { title: "设置 · 外观", fn: viewSetAppearance },
@@ -461,9 +534,36 @@ tbody tr:last-child td{border-bottom:none}
     };
     var cfg = map[route.view] || map.list;
     $("#pageTitle").textContent = cfg.title;
+    ensureListSearch(route.view === "list");
     var c = $("#content");
     c.innerHTML = '<div class="view">' + cfg.fn() + "</div>";
     if (afterRender[route.view]) afterRender[route.view]();
+  }
+
+  /* 顶栏「搜索栏 + 扫描按钮」（仅在查看收藏品页显示） */
+  function ensureListSearch(show) {
+    var topbar = document.querySelector(".topbar");
+    if (!topbar) return;
+    var wrap = document.getElementById("listSearchWrap");
+    if (!wrap) {
+      if (!show) return;
+      wrap = document.createElement("div");
+      wrap.id = "listSearchWrap";
+      wrap.className = "topsearch";
+      wrap.innerHTML =
+        '<input id="listSearch" class="search-input" type="search" placeholder="搜索名称或内容…" value="' + esc(listQuery) + '" autocomplete="off">' +
+        '<button class="scan-btn" data-scan title="扫描识别" aria-label="扫描识别">' + IC.scan + "</button>";
+      var gear = document.getElementById("settingsBtn");
+      if (gear) topbar.insertBefore(wrap, gear); else topbar.appendChild(wrap);
+      var inp = wrap.querySelector("#listSearch");
+      inp.addEventListener("input", function () {
+        listQuery = inp.value;
+        if (route.view !== "list") return;
+        var c = document.getElementById("content");
+        if (c) c.innerHTML = '<div class="view">' + viewList() + "</div>";
+      });
+    }
+    wrap.classList.toggle("hide", !show);
   }
 
   /* =====================================================================
@@ -501,7 +601,7 @@ tbody tr:last-child td{border-bottom:none}
     toastTimer = setTimeout(function () { t.classList.remove("on"); }, 2200);
   }
   function openModal(html) { $("#modal").innerHTML = html; $("#mask").classList.add("on"); }
-  function closeModal() { $("#mask").classList.remove("on"); }
+  function closeModal() { $("#mask").classList.remove("on"); stopScan(); }
   function confirmDialog(title, text, onOk) {
     window.__confirmOk = onOk;
     openModal(
@@ -516,6 +616,21 @@ tbody tr:last-child td{border-bottom:none}
      视图：查看收藏品
   ===================================================================== */
   var listFilter = { cat: "all" };
+  var listQuery = "";
+  function matchQuery(c, q) {
+    var fields = [c.name, c.customContent, c.code, c.coinSelfCode, c.coinSystemCode];
+    for (var i = 0; i < fields.length; i++) {
+      if (String(fields[i] == null ? "" : fields[i]).toLowerCase().indexOf(q) >= 0) return true;
+    }
+    return false;
+  }
+  function typeMarkTags(ids) {
+    var arr = (ids || []).map(function (id) { return typeMarkById(id); }).filter(function (m) { return m; });
+    if (!arr.length) return '<span style="color:var(--muted)">-</span>';
+    return '<div class="tm-tags">' + arr.map(function (m) {
+      return '<span class="tm-tag"><span class="dot" style="background:' + esc(m.color) + '"></span>' + esc(m.name) + "</span>";
+    }).join("") + "</div>";
+  }
   function viewList() {
     var cats = state.categories;
     var cntOf = function (id) { return state.collectibles.filter(function (c) { return c.categoryId === id; }).length; };
@@ -528,6 +643,8 @@ tbody tr:last-child td{border-bottom:none}
 
     var items = state.collectibles.slice();
     if (listFilter.cat !== "all") items = items.filter(function (c) { return c.categoryId === listFilter.cat; });
+    var q = listQuery.trim().toLowerCase();
+    if (q) items = items.filter(function (c) { return matchQuery(c, q); });
     items.sort(function (a, b) { return b.createdAt - a.createdAt; });
 
     var rows = items.length ? items.map(function (c) {
@@ -545,13 +662,19 @@ tbody tr:last-child td{border-bottom:none}
         "<td>" + esc(c.estimatedValue || "-") + "</td>" +
         "<td>" + esc(c.currency || "-") + "</td>" +
         "<td>" + fmtDateTime(c.recordDate) + "</td>" +
+        "<td>" + typeMarkTags(c.typeMarkIds) + "</td>" +
         '<td><div class="status-cell"><span class="dot" style="background:' + esc(m.color) + '"></span>' + esc(m.name) + "</div></td>" +
         "</tr>";
     }).join("") : "";
 
+    var countText = (q ? "找到 " + items.length + " 件" : "共 " + items.length + " 件") + " · 点击行查看详情";
+    var emptyHtml = q
+      ? '<div class="card empty"><div class="big">没有找到匹配的收藏品</div><div>试试更换关键词，或检查名称与自定义内容</div></div>'
+      : '<div class="card empty"><div class="big">暂无收藏品</div><div>点击右上角「新增」开始录入你的第一件藏品</div></div>';
+
     return "" +
       '<div class="card-h" style="margin-bottom:14px">' +
-      '<div><h3 style="font-size:16px">收藏品列表</h3><div class="sub">共 ' + items.length + " 件 · 点击行查看详情</div></div>" +
+      '<div><h3 style="font-size:16px">收藏品列表</h3><div class="sub">' + countText + "</div></div>" +
       '<div class="btn-row">' +
       '<button class="btn ghost sm" data-nav="stats">' + IC.chart + "统计总览</button>" +
       '<button class="btn primary sm" data-nav="add">' + IC.plus + "新增</button>" +
@@ -559,30 +682,40 @@ tbody tr:last-child td{border-bottom:none}
       '<div class="cat-bar">' + bar + "</div>" +
       (items.length
         ? '<div class="table-wrap"><table><thead><tr>' +
-          "<th>图片</th><th>编号</th><th>分类</th><th>名称</th><th>面值</th><th>估值</th><th>币种</th><th>录入日期</th><th>状态</th>" +
+          "<th>图片</th><th>编号</th><th>分类</th><th>名称</th><th>面值</th><th>估值</th><th>币种</th><th>录入日期</th><th>类型</th><th>状态</th>" +
           "</tr></thead><tbody>" + rows + "</tbody></table></div>"
-        : '<div class="card empty"><div class="big">暂无收藏品</div><div>点击右上角「新增」开始录入你的第一件藏品</div></div>');
+        : emptyHtml);
   }
 
   /* =====================================================================
      视图：新增 / 编辑收藏品
   ===================================================================== */
   var formImages = [];
+  var formTypeMarks = [];
   function viewAdd() {
     var editing = route.view === "edit" && route.params.id;
     var col = editing ? state.collectibles.find(function (c) { return c.id === route.params.id; }) : null;
     if (editing && !col) { navigate("list"); return ""; }
     formImages = col ? (col.images || []).slice() : [];
+    formTypeMarks = col ? (col.typeMarkIds || []).slice() : [];
 
     var cats = state.categories;
     var selCat = col ? col.categoryId : (cats[0] ? cats[0].id : "");
     var catOpts = cats.map(function (c) { return '<option value="' + c.id + '"' + (c.id === selCat ? " selected" : "") + ">" + esc(c.name) + "</option>"; }).join("");
     var markOpts = state.marks.map(function (m) { return '<option value="' + m.id + '"' + ((col ? col.statusId : "mk_hold") === m.id ? " selected" : "") + ">" + esc(m.name) + "</option>"; }).join("");
-    var curOpts = '<option value="">请选择币种</option>' + CURRENCIES.map(function (c) {
-      var name = c[0], code = c[1], v = code + "/" + name;
-      return '<option value="' + esc(v) + '"' + ((col && col.currency === v) ? " selected" : "") + ">" + esc(name + " " + code) + "</option>";
+    var curOpts = '<option value="">请选择币种</option>' + allCurrencies().map(function (c) {
+      var v = curVal(c);
+      return '<option value="' + esc(v) + '"' + ((col && col.currency === v) ? " selected" : "") + ">" + esc(c.name + " " + c.code) + "</option>";
     }).join("");
     var fvChips = state.faceValues.map(function (f) { return '<button type="button" class="chip" data-fv="' + esc(f.value) + '">' + esc(f.value) + "</button>"; }).join("");
+    var tmList = state.typeMarks || [];
+    var tmChips = tmList.length
+      ? tmList.map(function (m) {
+          var on = formTypeMarks.indexOf(m.id) >= 0 ? " on" : "";
+          return '<button type="button" class="chip tmark' + on + '" data-tmark="' + m.id + '">' +
+            '<span class="chip-dot" style="background:' + esc(m.color) + '"></span>' + esc(m.name) + "</button>";
+        }).join("")
+      : '<span class="sub">暂无类型标记，可到「设置 · 类型标记」中新增</span>';
     var recVal = fmtDateInput(col ? col.recordDate : Date.now());
 
     return "" +
@@ -644,6 +777,9 @@ tbody tr:last-child td{border-bottom:none}
       '<input class="inp" type="datetime-local" id="f_date" value="' + recVal + '">' +
       '<div class="hint">默认当前日期时间，可手动修改</div></div>' +
       "</div>" +
+      '<div class="field" style="margin-top:14px"><label>类型标记（可多选）</label>' +
+      '<div class="chips" id="tmarkChips">' + tmChips + "</div>" +
+      '<div class="hint">可同时选择多个类型标记，用于给收藏品分类归档</div></div>' +
       "</div>" +
 
       '<div class="btn-row" style="justify-content:flex-end;margin-bottom:30px">' +
@@ -706,15 +842,19 @@ tbody tr:last-child td{border-bottom:none}
       coinSystemCode: $("#coinExtra").classList.contains("hide") ? "" : $("#f_coinSys").value.trim(),
       customContent: $("#f_custom").value.trim(),
       statusId: $("#f_mark").value,
+      typeMarkIds: formTypeMarks.slice(),
       recordDate: $("#f_date").value ? new Date($("#f_date").value).getTime() : Date.now(),
       updatedAt: Date.now()
     };
     if (id) {
+      // 编辑：保留原 UUID（终身不变），不写入 data.uuid
       var c = state.collectibles.find(function (x) { return x.id === id; });
       Object.assign(c, data);
+      if (!c.uuid) c.uuid = uuid4();
       toast("已保存修改");
     } else {
       data.id = uid("col");
+      data.uuid = uuid4();
       data.createdAt = Date.now();
       state.collectibles.push(data);
       toast("收藏品已保存");
@@ -762,11 +902,229 @@ tbody tr:last-child td{border-bottom:none}
       (isCoin ? infoRow("本系统录入编号", c.coinSystemCode || "-") : "") +
       infoRow("录入日期", fmtDateTime(c.recordDate)) +
       infoRow("状态标记", '<span class="status-cell"><span class="dot" style="background:' + esc(m.color) + '"></span>' + esc(m.name) + "</span>", true) +
+      infoRow("类型标记", typeMarkTags(c.typeMarkIds), true) +
+      infoRow("UUID", c.uuid || "-") +
       "</div></div>" +
       '<div class="field" style="margin-top:20px;margin-bottom:0"><label>自定义内容</label>' +
       '<div style="padding:12px 14px;background:var(--bg-2);border-radius:var(--radius-s);min-height:60px;white-space:pre-wrap">' + esc(c.customContent || "无") + "</div></div>" +
       "</div>" +
-      '<div class="card"><div class="card-h"><h3>全部图片（' + (c.images ? c.images.length : 0) + "）</h3></div>" + gallery + "</div>";
+      '<div class="card"><div class="card-h"><h3>全部图片（' + (c.images ? c.images.length : 0) + "）</h3></div>" + gallery + "</div>" +
+      '<div class="card"><div class="card-h"><h3>识别码</h3><div class="sub">条码 / 二维码内容即收藏品 UUID，可用扫描功能快速定位</div></div>' +
+      '<div class="code-wrap">' +
+      '<div class="code-box"><div class="code-cap">条码（CODE128）</div><div class="code-scroll"><img id="bcImg" alt="条码"></div></div>' +
+      '<div class="code-box"><div class="code-cap">二维码</div><div id="qrBox" class="qr-box"></div></div>' +
+      "</div>" +
+      '<div class="uuid-line">UUID：' + esc(c.uuid || "-") + "</div>" +
+      "</div>";
+  }
+
+  /* =====================================================================
+     识别码：条码 / 二维码（详情页）
+  ===================================================================== */
+  var scriptLoading = {};
+  function loadScriptOnce(key, url) {
+    if (window[key]) return Promise.resolve(true);
+    if (scriptLoading[key]) return scriptLoading[key];
+    scriptLoading[key] = new Promise(function (resolve) {
+      var s = document.createElement("script");
+      s.src = url;
+      s.onload = function () { resolve(!!window[key]); };
+      s.onerror = function () { resolve(false); };
+      document.head.appendChild(s);
+    });
+    return scriptLoading[key];
+  }
+  function loadJsBarcode() { return loadScriptOnce("JsBarcode", "https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"); }
+  function loadQrCode() { return loadScriptOnce("QRCode", "https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"); }
+  function loadZXing() { return loadScriptOnce("ZXing", "https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"); }
+
+  function renderCodes(uuid) {
+    if (!uuid) return;
+    var bcEl = $("#bcImg");
+    if (bcEl) {
+      loadJsBarcode().then(function (ok) {
+        if (!ok || !window.JsBarcode) { if (bcEl.parentNode) bcEl.parentNode.innerHTML = '<span class="sub">条码组件加载失败</span>'; return; }
+        try {
+          window.JsBarcode(bcEl, uuid, { format: "CODE128", width: 1.7, height: 66, displayValue: true, fontSize: 13, margin: 8, textMargin: 2 });
+        } catch (e) { if (bcEl.parentNode) bcEl.parentNode.innerHTML = '<span class="sub">条码生成失败</span>'; }
+      });
+    }
+    var qrEl = $("#qrBox");
+    if (qrEl) {
+      loadQrCode().then(function (ok) {
+        if (!ok || !window.QRCode) { qrEl.innerHTML = '<span class="sub">二维码组件加载失败</span>'; return; }
+        qrEl.innerHTML = "";
+        try {
+          new window.QRCode(qrEl, { text: uuid, width: 150, height: 150, colorDark: "#000000", colorLight: "#ffffff", correctLevel: window.QRCode.CorrectLevel.M });
+        } catch (e) { qrEl.innerHTML = '<span class="sub">二维码生成失败</span>'; }
+      });
+    }
+  }
+
+  /* =====================================================================
+     扫描识别（条码 / 二维码）
+  ===================================================================== */
+  var scanStream = null;
+  var scanTimer = null;
+  var liveDecoding = false;
+
+  function stopScan() {
+    liveDecoding = false;
+    if (scanTimer) { clearTimeout(scanTimer); scanTimer = null; }
+    if (scanStream) {
+      try { scanStream.getTracks().forEach(function (tr) { tr.stop(); }); } catch (e) { }
+      scanStream = null;
+    }
+  }
+
+  function openScanModal() {
+    loadZXing();
+    openModal(
+      "<h3>扫描识别</h3>" +
+      '<p style="color:var(--muted);font-size:13px;line-height:1.7;text-align:center">对准收藏品详情页中的条码或二维码进行扫描，识别成功后将自动打开对应收藏品。</p>' +
+      '<div class="scan-opts">' +
+      '<button class="scan-opt" data-scan-live">' + IC.scan + '<span class="txt"><b>拍照扫描</b><small>使用摄像头实时识别</small></span></button>' +
+      '<button class="scan-opt" data-scan-album">' + IC.barcode + '<span class="txt"><b>从相册选择</b><small>选择已有图片进行识别</small></span></button>' +
+      '<button class="scan-opt" data-scan-manual>' + IC.search + '<span class="txt"><b>手动输入 UUID</b><small>直接输入识别码进行比对</small></span></button>' +
+      "</div>" +
+      '<input type="file" id="scanCamInput" class="scan-file" accept="image/*" capture="environment">' +
+      '<input type="file" id="scanAlbumInput" class="scan-file" accept="image/*">' +
+      '<div class="modal-foot"><button class="btn ghost" data-close>取消</button></div>'
+    );
+    var cam = $("#scanCamInput"), alb = $("#scanAlbumInput");
+    if (cam) cam.addEventListener("change", function () { if (cam.files && cam.files[0]) handleScanFile(cam.files[0]); });
+    if (alb) alb.addEventListener("change", function () { if (alb.files && alb.files[0]) handleScanFile(alb.files[0]); });
+  }
+
+  function openManualScan() {
+    openModal(
+      "<h3>手动输入 UUID</h3>" +
+      '<p style="color:var(--muted);font-size:13px;line-height:1.7;text-align:center">输入收藏品的 UUID，系统将在本地库中比对，命中后自动打开对应收藏品。</p>' +
+      '<div class="field" style="margin-top:14px"><label>UUID</label>' +
+      '<input class="inp" id="scanManualInput" type="text" placeholder="粘贴或输入 UUID" autocomplete="off"></div>' +
+      '<div class="modal-foot"><button class="btn primary" data-scan-ok>确认比对</button>' +
+      '<button class="btn ghost" data-close>取消</button></div>'
+    );
+    var mi = $("#scanManualInput"); if (mi) mi.focus();
+  }
+
+  function pickCameraFallback() {
+    var inp = $("#scanCamInput");
+    if (inp) { inp.value = ""; inp.click(); return; }
+    var f = document.createElement("input");
+    f.type = "file"; f.accept = "image/*"; f.setAttribute("capture", "environment");
+    f.addEventListener("change", function () { if (f.files && f.files[0]) handleScanFile(f.files[0]); });
+    document.body.appendChild(f); f.click();
+  }
+
+  function startLiveScan() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { pickCameraFallback(); return; }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false })
+      .then(function (stream) { scanStream = stream; showLiveScan(stream); })
+      .catch(function () { pickCameraFallback(); });
+  }
+
+  function showLiveScan(stream) {
+    openModal(
+      "<h3>拍照扫描</h3>" +
+      '<div class="scan-view"><video id="scanVideo" autoplay playsinline muted></video><div class="scan-frame"></div></div>' +
+      '<div class="scan-tip" id="scanTip">正在识别条码 / 二维码…</div>' +
+      '<div class="modal-foot"><button class="btn primary" id="scanShot">手动拍照识别</button>' +
+      '<button class="btn ghost" data-close>关闭</button></div>'
+    );
+    var video = $("#scanVideo");
+    if (video) { video.srcObject = stream; var p = video.play(); if (p && p.catch) p.catch(function () { }); }
+    liveDecoding = true;
+    loopScan();
+  }
+
+  function loopScan() {
+    if (!liveDecoding) return;
+    var video = $("#scanVideo");
+    if (!video || !video.videoWidth) { scanTimer = setTimeout(loopScan, 320); return; }
+    var text = decodeFromVideo(video);
+    if (text) { resolveScan(text); return; }
+    scanTimer = setTimeout(loopScan, 280);
+  }
+
+  function captureFromLive() {
+    var video = $("#scanVideo");
+    if (!video || !video.videoWidth) { toast("摄像头尚未就绪，请稍候"); return; }
+    resolveScan(decodeFromVideo(video));
+  }
+
+  function decodeFromVideo(video) {
+    var cv = document.createElement("canvas");
+    cv.width = video.videoWidth; cv.height = video.videoHeight;
+    try { cv.getContext("2d").drawImage(video, 0, 0, cv.width, cv.height); } catch (e) { return null; }
+    return decodeCanvas(cv);
+  }
+
+  function pickAlbumScan() {
+    var inp = $("#scanAlbumInput");
+    if (inp) { inp.value = ""; inp.click(); return; }
+    var f = document.createElement("input");
+    f.type = "file"; f.accept = "image/*";
+    f.addEventListener("change", function () { if (f.files && f.files[0]) handleScanFile(f.files[0]); });
+    document.body.appendChild(f); f.click();
+  }
+
+  function handleScanFile(file) {
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      var maxW = 1600;
+      var scale = Math.min(1, maxW / Math.max(img.width, img.height));
+      var cv = document.createElement("canvas");
+      cv.width = Math.max(1, Math.round(img.width * scale));
+      cv.height = Math.max(1, Math.round(img.height * scale));
+      try { cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height); } catch (e) { }
+      try { URL.revokeObjectURL(url); } catch (e) { }
+      loadZXing().then(function () { resolveScan(decodeCanvas(cv)); });
+    };
+    img.onerror = function () { try { URL.revokeObjectURL(url); } catch (e) { } resolveScan(null); };
+    img.src = url;
+  }
+
+  function decodeCanvas(canvas) {
+    var Z = window.ZXing;
+    if (!Z || !Z.BinaryBitmap) return null;
+    try {
+      var reader = new Z.MultiFormatReader();
+      var lum = new Z.HTMLCanvasElementLuminanceSource(canvas);
+      var bmp = new Z.BinaryBitmap(new Z.HybridBinarizer(lum));
+      var hints = null;
+      if (Z.DecodeHintType) { hints = new Map(); hints.set(Z.DecodeHintType.TRY_HARDER, true); }
+      var res = reader.decode(bmp, hints);
+      return res ? res.getText() : null;
+    } catch (e) { return null; }
+  }
+
+  function scanNotFound(code) {
+    openModal(
+      "<h3>收藏品不存在或 UUID 错误</h3>" +
+      '<p style="color:var(--muted);font-size:13px;line-height:1.7;text-align:center">识别到的内容：<br>' +
+      '<span style="word-break:break-all;color:var(--text)">' + esc(code) + "</span><br>本地未找到与之匹配的收藏品。</p>" +
+      '<div class="modal-foot"><button class="btn primary" data-scan>重新扫描</button>' +
+      '<button class="btn ghost" data-close>关闭</button></div>'
+    );
+  }
+
+  function resolveScan(text) {
+    stopScan();
+    if (!text) {
+      openModal(
+        "<h3>未识别到识别码</h3>" +
+        '<p style="color:var(--muted);font-size:13px;line-height:1.7;text-align:center">未能从图片中识别出条码或二维码，请确保识别码清晰、完整后重试。</p>' +
+        '<div class="modal-foot"><button class="btn primary" data-scan>重新扫描</button>' +
+        '<button class="btn ghost" data-close>关闭</button></div>'
+      );
+      return;
+    }
+    var code = String(text).trim();
+    var hit = state.collectibles.find(function (c) { return c.uuid === code; });
+    if (hit) { closeModal(); toast("识别成功"); navigate("detail", { id: hit.id }); }
+    else { scanNotFound(code); }
   }
 
   /* =====================================================================
@@ -832,6 +1190,8 @@ tbody tr:last-child td{border-bottom:none}
       iosRow("setFace", "面值管理", state.faceValues.length + " 项") +
       iosRow("setCat", "分类管理", state.categories.length + " 个") +
       iosRow("setMark", "状态标记", state.marks.length + " 个") +
+      iosRow("setTypeMarks", "类型标记", (state.typeMarks || []).length + " 个") +
+      iosRow("setCurrency", "币种管理", (state.currencies || []).length + " 个自定义") +
       "</div></div>" +
       '<div class="ios-group"><div class="ios-list">' +
       iosRow("setAccounts", "记账账户", state.accounts.length + " 个") +
@@ -907,6 +1267,48 @@ tbody tr:last-child td{border-bottom:none}
       '<div class="btn-row"><input class="inp" id="newMarkName" placeholder="标记名称" style="width:130px">' +
       '<input class="inp" type="color" id="newMarkColor" value="#007aff" style="width:52px;padding:3px">' +
       '<button class="btn primary sm" data-add-mark>新增</button></div></div>';
+  }
+
+  function viewSetTypeMarks() {
+    var tm = state.typeMarks || [];
+    var list = tm.map(function (m) {
+      return '<div class="row-item"><span class="dot" style="background:' + esc(m.color) + '"></span>' +
+        '<div class="grow"><div class="nm">' + esc(m.name) + '</div><div class="meta">' + esc(m.color) + "</div></div>" +
+        (m.preset ? '<span class="preset-tag">预设</span>' : '<button class="mini-del" data-del-typeMark="' + m.id + '">' + IC.x + "</button>") +
+        "</div>";
+    }).join("");
+    return subHeader("类型标记") +
+      (tm.length
+        ? '<div class="ios-group"><div class="ios-list">' + list + "</div></div>"
+        : '<div class="card empty" style="padding:26px"><div class="big">暂无类型标记</div><div>新增后可在收藏品中多选</div></div>') +
+      '<div class="card"><div class="card-h"><h3>新增类型标记</h3><div class="sub">用于给收藏品分类归档，录入时可多选，颜色可自定义</div></div>' +
+      '<div class="btn-row"><input class="inp" id="newTypeMarkName" placeholder="标记名称" style="width:130px">' +
+      '<input class="inp" type="color" id="newTypeMarkColor" value="#ff9500" style="width:52px;padding:3px">' +
+      '<button class="btn primary sm" data-add-typeMark>新增</button></div></div>';
+  }
+
+  function viewSetCurrency() {
+    var presetList = CURRENCIES.map(function (c) {
+      return '<div class="row-item"><div class="grow"><div class="nm">' + esc(c[0]) + '</div><div class="meta">' + esc(c[1]) + "</div></div>" +
+        '<span class="preset-tag">预设</span></div>';
+    }).join("");
+    var custom = state.currencies || [];
+    var customList = custom.length
+      ? custom.map(function (c) {
+          return '<div class="row-item"><div class="grow"><div class="nm">' + esc(c.name) + '</div><div class="meta">' + esc(c.code) + "</div></div>" +
+            '<button class="mini-del" data-del-currency="' + c.id + '">' + IC.x + "</button></div>";
+        }).join("")
+      : '<div class="sub" style="padding:8px 2px">暂无自定义币种</div>';
+    return subHeader("币种管理") +
+      '<div class="sub" style="margin-bottom:10px">预设币种（世界币种）不可删除，仅可新增自定义币种</div>' +
+      '<div class="card"><div class="card-h"><h3>自定义币种</h3></div>' +
+      '<div class="ios-list" style="border:none;margin:0">' + customList + "</div></div>" +
+      '<div class="card"><div class="card-h"><h3>新增币种</h3><div class="sub">名称与代码均可自定义</div></div>' +
+      '<div class="btn-row"><input class="inp" id="newCurName" placeholder="币种名称" style="width:140px">' +
+      '<input class="inp" id="newCurCode" placeholder="代码，如 RMB" style="width:120px" maxlength="6">' +
+      '<button class="btn primary sm" data-add-currency>新增</button></div></div>' +
+      '<div class="card"><div class="card-h"><h3>预设币种（' + CURRENCIES.length + '）</h3></div>' +
+      '<div class="ios-list" style="border:none;margin:0;max-height:360px;overflow-y:auto">' + presetList + "</div></div>";
   }
 
   function viewSetAccounts() {
@@ -1022,6 +1424,10 @@ tbody tr:last-child td{border-bottom:none}
     });
     var byCat = state.categories.map(function (c) { return { label: c.name, value: state.collectibles.filter(function (x) { return x.categoryId === c.id; }).length }; }).filter(function (x) { return x.value > 0; });
     var byMark = state.marks.map(function (m) { return { label: m.name, value: state.collectibles.filter(function (x) { return x.statusId === m.id; }).length, color: m.color }; }).filter(function (x) { return x.value > 0; });
+    var byType = (state.typeMarks || []).map(function (m) { return { label: m.name, value: state.collectibles.filter(function (x) { return (x.typeMarkIds || []).indexOf(m.id) >= 0; }).length, color: m.color }; }).filter(function (x) { return x.value > 0; });
+    var curMap = {};
+    state.collectibles.forEach(function (c) { var v = (c.currency && String(c.currency).trim()) || "未设置"; curMap[v] = (curMap[v] || 0) + 1; });
+    var byCur = Object.keys(curMap).map(function (k) { return { label: k, value: curMap[k] }; }).sort(function (a, b) { return b.value - a.value; });
 
     return "" +
       '<div class="stat-grid">' +
@@ -1041,7 +1447,20 @@ tbody tr:last-child td{border-bottom:none}
       '<div class="chips" style="justify-content:center">' + byCat.map(function (b, i) { return '<span class="chip on" style="background:' + chartColor(i) + ";border-color:" + chartColor(i) + '">' + esc(b.label) + " " + b.value + "</span>"; }).join("") + "</div></div>" +
       '<div class="card"><div class="card-h"><h3>状态分布</h3></div>' +
       '<div class="chart-box">' + (byMark.length ? svgDonut(byMark) : emptyChart("暂无数据")) + "</div>" +
-      '<div class="chips" style="justify-content:center">' + byMark.map(function (b) { return '<span class="chip on" style="background:' + esc(b.color) + ";border-color:" + esc(b.color) + '">' + esc(b.label) + " " + b.value + "</span>"; }).join("") + "</div></div>";
+      '<div class="chips" style="justify-content:center">' + byMark.map(function (b) { return '<span class="chip on" style="background:' + esc(b.color) + ";border-color:" + esc(b.color) + '">' + esc(b.label) + " " + b.value + "</span>"; }).join("") + "</div></div>" +
+      '<div class="card"><div class="card-h"><h3>类型分布</h3></div>' +
+      (byType.length
+        ? '<div class="chart-box">' + svgDonut(byType) + "</div>" +
+          '<div class="chips" style="justify-content:center">' + byType.map(function (b) { return '<span class="chip on" style="background:' + esc(b.color) + ";border-color:" + esc(b.color) + '">' + esc(b.label) + " " + b.value + "</span>"; }).join("") + "</div>"
+        : emptyChart("暂无类型标记数据")) +
+      "</div>" +
+      '<div class="card"><div class="card-h"><h3>币种分布</h3></div>' +
+      (byCur.length
+        ? '<div class="ios-list" style="border:none;margin:0">' + byCur.map(function (b) {
+            return '<div class="row-item"><div class="grow"><div class="nm">' + esc(curLabel(b.label)) + '</div></div><div style="font-weight:600">' + b.value + " 件</div></div>";
+          }).join("") + "</div>"
+        : emptyChart("暂无币种数据")) +
+      "</div>";
   }
   function viewStatsYear() {
     var year = new Date().getFullYear();
@@ -1237,6 +1656,7 @@ tbody tr:last-child td{border-bottom:none}
       statCard("近 6 月支出", money(totalExp), "", "r") +
       statCard("本月收入", money(mInc), "", "g") +
       statCard("本月支出", money(mExp), "", "r") +
+      statCard("收藏品总值", money(collectibleTotals().face), "", "a") +
       "</div>" +
       '<div class="card"><div class="card-h"><h3>月度收入 / 支出</h3></div>' +
       '<div class="chart-box">' + svgBar(items) + "</div></div>" +
@@ -1755,15 +2175,21 @@ tbody tr:last-child td{border-bottom:none}
   var afterRender = {
     add: function () { renderImages(); updateCoinUI(); },
     edit: function () { renderImages(); updateCoinUI(); },
+    detail: function () {
+      var c = state.collectibles.find(function (x) { return x.id === route.params.id; });
+      if (c) renderCodes(c.uuid);
+    },
     account: function () { refreshRecTypes(); }
   };
 
-  var CLICK_SEL = "[data-nav],[data-cat],[data-detail],[data-edit],[data-del-col],[data-rmimg],[data-fv]," +
-    "[data-restore],[data-purge],[data-empty-trash],[data-del-cat],[data-del-mark],[data-del-fv],[data-add-fv]," +
+  var CLICK_SEL = "[data-nav],[data-cat],[data-detail],[data-edit],[data-del-col],[data-rmimg],[data-fv],[data-tmark]," +
+    "[data-restore],[data-purge],[data-empty-trash],[data-del-cat],[data-del-mark],[data-add-typeMark],[data-del-typeMark],[data-del-fv],[data-add-fv]," +
     "[data-add-cat],[data-add-mark],[data-add-acc],[data-del-acc],[data-theme-set],[data-export],[data-import],[data-save-col]," +
+    "[data-add-currency],[data-del-currency]," +
     "[data-add-rec],[data-del-rec],[data-del-accType],[data-add-accType],[data-add-setType],[data-zoom]," +
     "[data-close],[data-confirm-ok],#addImgCell,#btnUpload,#btnAddUrl," +
-    "[data-pick-folder],[data-restore-folder],[data-disconnect-folder],[data-export-zip],[data-import-pkg]";
+    "[data-pick-folder],[data-restore-folder],[data-disconnect-folder],[data-export-zip],[data-import-pkg]," +
+    "[data-scan],[data-scan-live],[data-scan-album],[data-scan-manual],[data-scan-ok],#scanShot";
 
   document.addEventListener("click", function (e) {
     var t = e.target.closest(CLICK_SEL);
@@ -1808,6 +2234,13 @@ tbody tr:last-child td{border-bottom:none}
       formImages.push(u); $("#imgUrl").value = ""; renderImages(); return;
     }
     if (t.hasAttribute("data-fv")) { $("#f_face").value = t.getAttribute("data-fv"); $("#f_face").classList.remove("err"); $("#faceErr").classList.remove("on"); return; }
+    if (t.hasAttribute("data-tmark")) {
+      var tmid = t.getAttribute("data-tmark");
+      var tio = formTypeMarks.indexOf(tmid);
+      if (tio >= 0) formTypeMarks.splice(tio, 1); else formTypeMarks.push(tmid);
+      t.classList.toggle("on");
+      return;
+    }
 
     if (t.hasAttribute("data-save-col")) { saveCollectible(); return; }
 
@@ -1883,6 +2316,38 @@ tbody tr:last-child td{border-bottom:none}
       });
       return;
     }
+    if (t.hasAttribute("data-add-typeMark")) {
+      var tmName = $("#newTypeMarkName").value.trim();
+      var tmColor = $("#newTypeMarkColor").value;
+      if (!tmName) { toast("请填写类型标记名称"); return; }
+      if (!isValidHex(tmColor)) { toast("标记颜色无效"); return; }
+      state.typeMarks.push({ id: uid("tm"), name: tmName, color: tmColor, preset: false }); saveState(); toast("已新增类型标记"); render(); return;
+    }
+    if (t.hasAttribute("data-del-typeMark")) {
+      var dmId = t.getAttribute("data-del-typeMark");
+      var dm = typeMarkById(dmId); if (!dm || dm.preset) return;
+      var usedN = state.collectibles.filter(function (c) { return (c.typeMarkIds || []).indexOf(dmId) >= 0; }).length;
+      confirmDialog("删除类型标记", "该类型标记当前被 " + usedN + " 件藏品使用，删除后将从这些藏品中移除。确定删除吗？", function () {
+        state.collectibles.forEach(function (c) { if (c.typeMarkIds) c.typeMarkIds = c.typeMarkIds.filter(function (x) { return x !== dmId; }); });
+        state.typeMarks = state.typeMarks.filter(function (x) { return x.id !== dmId; });
+        saveState(); toast("已删除类型标记"); render();
+      });
+      return;
+    }
+    if (t.hasAttribute("data-add-currency")) {
+      state.currencies = state.currencies || [];
+      var cuName = $("#newCurName").value.trim();
+      var cuCode = ($("#newCurCode").value || "").trim().toUpperCase();
+      if (!cuName) { toast("请填写币种名称"); return; }
+      if (!cuCode) { toast("请填写币种代码"); return; }
+      if (allCurrencies().some(function (c) { return c.name === cuName || c.code === cuCode; })) { toast("该币种已存在"); return; }
+      state.currencies.push({ id: uid("cur"), name: cuName, code: cuCode }); saveState(); toast("已新增币种"); render(); return;
+    }
+    if (t.hasAttribute("data-del-currency")) {
+      var cuId = t.getAttribute("data-del-currency");
+      state.currencies = (state.currencies || []).filter(function (c) { return c.id !== cuId; });
+      saveState(); toast("已删除币种"); render(); return;
+    }
     if (t.hasAttribute("data-add-acc")) {
       var el = $("#newAccName") || $("#newAccName2");
       var aname = el ? el.value.trim() : "";
@@ -1945,6 +2410,18 @@ tbody tr:last-child td{border-bottom:none}
     if (t.hasAttribute("data-disconnect-folder")) { store.disconnect(); return; }
     if (t.hasAttribute("data-export-zip")) { exportZip(); return; }
     if (t.hasAttribute("data-import-pkg")) { $("#importPkg").click(); return; }
+
+    /* 扫描识别 */
+    if (t.hasAttribute("data-scan")) { openScanModal(); return; }
+    if (t.hasAttribute("data-scan-live")) { startLiveScan(); return; }
+    if (t.hasAttribute("data-scan-album")) { pickAlbumScan(); return; }
+    if (t.hasAttribute("data-scan-manual")) { openManualScan(); return; }
+    if (t.hasAttribute("data-scan-ok")) {
+      var mv = $("#scanManualInput") ? $("#scanManualInput").value.trim() : "";
+      if (!mv) { toast("请输入 UUID"); return; }
+      resolveScan(mv); return;
+    }
+    if (t.id === "scanShot") { captureFromLive(); return; }
 
     if (t.hasAttribute("data-add-rec")) {
       var rAcc = $("#recAcc").value;
